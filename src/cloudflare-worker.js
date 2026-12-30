@@ -414,7 +414,7 @@ function renderDashboard(sessions) {
 <body>
   <main>
     <h1>Farming Party Dashboard</h1>
-    <div class="subtitle">Auto-refreshes every 3 seconds · Add <code>?format=json</code> or <code>Accept: application/json</code> for raw data</div>
+    <div class="subtitle">Auto-refreshes every 3 seconds - Add <code>?format=json</code> or <code>Accept: application/json</code> for raw data</div>
     ${body}
   </main>
 </body>
@@ -425,7 +425,7 @@ function renderSession(session) {
   const now = Date.now();
   const synced = session.lastSync ? `${Math.round((now - session.lastSync) / 1000)}s ago` : "never";
   const rows = session.accounts.map((acc) => {
-    const statusClass = "status-" + acc.status.replace(/\s+/g, "-");
+    const statusClass = "status-" + acc.status.split(" ").join("-");
     const lastSeen = acc.lastSeen ? `${Math.round((now - acc.lastSeen) / 1000)}s ago` : "never";
     const roleLabel = acc.role === "main" ? `<span class="role-main">main</span>` : escapeHtml(acc.role);
     return `<tr>
@@ -442,8 +442,8 @@ function renderSession(session) {
       <div class="session-title">Party: ${escapeHtml(session.reporter || "unknown")}</div>
       <div class="session-meta">
         ${session.inRound
-          ? `Round active · Target: <span class="target">${escapeHtml(session.target)}</span>`
-          : "In lobby"} · Last sync: ${synced}
+          ? `Round active - Target: <span class="target">${escapeHtml(session.target)}</span>`
+          : "In lobby"} - Last sync: ${synced}
       </div>
     </div>
     <table>
@@ -456,9 +456,18 @@ function renderSession(session) {
 }
 
 function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  }[c]));
+  const str = String(s);
+  let out = "";
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (ch === "&") out += "&amp;";
+    else if (ch === "<") out += "&lt;";
+    else if (ch === ">") out += "&gt;";
+    else if (ch === '"') out += "&quot;";
+    else if (ch === "'") out += "&#39;";
+    else out += ch;
+  }
+  return out;
 }
 
 export default {
