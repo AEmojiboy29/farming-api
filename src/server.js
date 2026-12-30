@@ -58,12 +58,10 @@ export function createApp({
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
-
       if (req.method === "GET" && url.pathname === "/health") {
         send(res, 200, { ok: true });
         return;
       }
-
       if (req.method === "GET" && url.pathname === "/roster") {
         const key = url.searchParams.get("key") ?? "";
         if (!allowed.has(key)) {
@@ -73,19 +71,16 @@ export function createApp({
         send(res, 200, { ok: true, ...(store.snapshot(key) ?? emptyParty(store.bias)) });
         return;
       }
-
       const action = ROUTES.get(`${req.method} ${url.pathname}`);
       if (!action) {
         send(res, 404, { ok: false, error: "not-found" });
         return;
       }
-
       const body = await readJson(req);
       if (!allowed.has(String(body.key ?? "").trim())) {
         send(res, 401, { ok: false, error: "bad-key" });
         return;
       }
-
       const snap = store[action](body);
       send(res, 200, { ok: true, ...(snap ?? emptyParty(store.bias)) });
     } catch (error) {
@@ -105,7 +100,6 @@ export function createApp({
       socket.destroy();
       return;
     }
-
     const key = url.searchParams.get("key") ?? "";
     if (!allowed.has(key)) {
       wss.handleUpgrade(req, socket, head, (ws) => {
@@ -114,7 +108,6 @@ export function createApp({
       });
       return;
     }
-
     wss.handleUpgrade(req, socket, head, (ws) => {
       let joined = null;
       try {
@@ -131,7 +124,6 @@ export function createApp({
         ws.close();
         return;
       }
-
       ws.isAlive = true;
       ws.partyKey = key;
       ws.userId = String(url.searchParams.get("userId"));
@@ -142,7 +134,6 @@ export function createApp({
       }
       bucket.add(ws);
       ws.send(JSON.stringify({ t: "roster", ...joined }));
-
       ws.on("pong", () => {
         ws.isAlive = true;
         try {
@@ -151,7 +142,6 @@ export function createApp({
           // Member already left.
         }
       });
-
       ws.on("message", (raw) => {
         let data;
         try {
@@ -164,7 +154,6 @@ export function createApp({
           ws.send(JSON.stringify({ t: "error", reason: "bad-request" }));
           return;
         }
-
         try {
           const payload = { ...data, key, userId: ws.userId };
           if (data.t === "target") store.setTarget(payload);
@@ -181,7 +170,6 @@ export function createApp({
           ws.send(JSON.stringify({ t: "error", reason }));
         }
       });
-
       ws.on("close", () => {
         bucket.delete(ws);
         if (bucket.size === 0) sockets.delete(key);
