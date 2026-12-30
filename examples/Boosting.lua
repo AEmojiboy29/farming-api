@@ -323,12 +323,15 @@ function Util:Sync()
     end;
 
     local Payload = {
-        key = self.Cfg.Api.Key,
-        reporter = self.Cfg.Farmer,
-        accounts = Accounts,
-        target = Target,
-        creditUserId = self.PendingCredit and tostring(LocalPlayer.UserId) or nil,
+    key = self.Cfg.Api.Key,
+    reporter = self.Cfg.Farmer,
+    accounts = Accounts,
+    target = Target,
+    creditUserId = self.PendingCredit and tostring(LocalPlayer.UserId) or nil,
+    status = self.Round.Status or "",
+    satisfied = self.Round.Satisfied == true,
     };
+
     self.PendingCredit = nil;
 
     local Data, Error = self:ApiRequest("/sync", Payload);

@@ -95,12 +95,14 @@ export class PartyDurableObject {
       seen.add(member.userId);
       const memberWeight = weight(member.role, bias);
       let status;
-      if (liveAssignment && liveAssignment.assigneeId === member.userId) {
-        status = "getting kill";
-      } else if (!inRound) {
+      if (!inRound) {
         status = "in lobby";
+      } else if (liveAssignment && liveAssignment.assigneeId === member.userId) {
+        status = "getting kill";
       } else if (credited[member.userId]) {
         status = "satisfied";
+      } else if (member.name.toLowerCase() === target.toLowerCase()) {
+        status = "target";
       } else {
         status = "waiting for turn";
       }
@@ -144,6 +146,7 @@ export class PartyDurableObject {
       bias,
       memberCount: members.length,
       accounts,
+      chances: liveAssignment?.chances ?? null,
     };
   }
 
@@ -362,7 +365,7 @@ async function handleDashboard(request, env, url) {
       const data = await response.json();
       if (data.ok && data.party) sessions.push(data.party);
     } catch {
-      // Party DO not initialised yet — skip.
+      // Party DO not initialised yet - skip.
     }
   }
 
@@ -407,6 +410,7 @@ function renderDashboard(sessions) {
     .status-satisfied { background: rgba(114, 213, 114, 0.15); color: #72d572; }
     .status-in-lobby { background: rgba(173, 182, 191, 0.15); color: #adb6bf; }
     .status-disconnected { background: rgba(255, 107, 107, 0.15); color: #ff6b6b; }
+    .status-target { background: rgba(255, 100, 100, 0.15); color: #ff6464; }
     .role-main { color: #ffd700; font-weight: 600; }
     .empty { color: #8b96a0; font-style: italic; padding: 12px 0; }
   </style>
