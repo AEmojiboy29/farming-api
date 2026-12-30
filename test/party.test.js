@@ -98,6 +98,9 @@ test("sync keeps kill totals and will not assign the target to itself", () => {
   assert.equal(first.assignment.assignee.name, "MainAcc");
   assert.equal(first.reporter, "MainAcc");
 
+  const withoutTarget = store.sync({ key: "k", reporter: "MainAcc", accounts });
+  assert.equal(withoutTarget.assignment.assignee.name, "MainAcc");
+
   const credited = store.sync({
     key: "k",
     reporter: "MainAcc",

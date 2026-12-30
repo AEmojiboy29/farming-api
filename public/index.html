@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Farming Party API</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #101418; }
+    main { width: min(520px, calc(100% - 40px)); padding: 28px; border: 1px solid #303840; border-radius: 16px; background: #171c21; }
+    h1 { margin: 0 0 8px; }
+    p { color: #adb6bf; }
+    code { display: block; margin-top: 16px; padding: 12px; border-radius: 8px; background: #0b0e11; color: #8bd5ff; overflow-wrap: anywhere; }
+    #status { color: #72d572; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Farming Party API</h1>
+    <p id="status">Checking API status...</p>
+    <code id="endpoint"></code>
+  </main>
+  <script>
+    document.querySelector("#endpoint").textContent = `${location.origin}/sync`;
+    fetch(`${location.origin}/health`)
+      .then((response) => response.ok ? response.json() : Promise.reject())
+      .then((body) => {
+        document.querySelector("#status").textContent = body.ok ? "API online" : "API unavailable";
+      })
+      .catch(() => {
+        document.querySelector("#status").textContent = "API unavailable";
+      });
+  </script>
+</body>
+</html>

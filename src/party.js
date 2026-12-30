@@ -259,10 +259,15 @@ export class PartyStore extends EventEmitter {
       this.#credit(party, normId(input.creditUserId), null);
     }
 
-    if (input.target == null || String(input.target).trim() === "") {
+    if (input.target === null) {
       party.assignment = null;
-    } else {
-      this.#assign(party, normName(input.target));
+    } else if (input.target !== undefined) {
+      const target = String(input.target).trim();
+      if (target === "") {
+        party.assignment = null;
+      } else {
+        this.#assign(party, normName(target));
+      }
     }
 
     return this.#changed(key);
