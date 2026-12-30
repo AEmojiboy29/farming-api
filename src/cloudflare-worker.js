@@ -4,10 +4,19 @@ const corsHeaders = {
   "access-control-allow-headers": "content-type",
 };
 
+const DEFAULT_BIAS = 0.75;
+
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...corsHeaders },
+  });
+}
+
+function html(body, status = 200) {
+  return new Response(body, {
+    status,
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", ...corsHeaders },
   });
 }
 
@@ -38,6 +47,11 @@ export class PartyDurableObject {
 
   async fetch(request) {
     const url = new URL(request.url);
+
+    if (request.method === "GET" && url.pathname === "/dashboard") {
+      return this.dashboard();
+    }
+
     if (request.method !== "POST" || url.pathname !== "/sync") return bad("not-found", 404);
 
     let input;
@@ -57,10 +71,86 @@ export class PartyDurableObject {
     }
   }
 
+  async dashboard() {
+    const party = await this.state.storage.get("party");
+    if (!party) return json({ ok: true, party: null });
+    return json({ ok: true, party: this.buildDashboard(party) });
+  }
+
+  buildDashboard(party) {
+    const now = Date.now();
+    const liveAssignment = party.assignment && party.assignment.expiresAt > now ? party.assignment : null;
+    const target = liveAssignment?.target ?? "";
+    const inRound = target !== "";
+    const credited = party.credited ?? {};
+    const disconnected = party.disconnected ?? {};
+    const bias = party.bias ?? DEFAULT_BIAS;
+    const members = Object.values(party.members ?? {});
+    const totalKills = members.reduce((sum, m) => sum + m.kills, 0);
+
+    const accounts = [];
+    const seen = new Set();
+
+    for (const member of members) {
+      seen.add(member.userId);
+      const memberWeight = weight(member.role, bias);
+      let status;
+      if (liveAssignment && liveAssignment.assigneeId === member.userId) {
+        status = "getting kill";
+      } else if (!inRound) {
+        status = "in lobby";
+      } else if (credited[member.userId]) {
+        status = "satisfied";
+      } else {
+        status = "waiting for turn";
+      }
+      accounts.push({
+        userId: member.userId,
+        name: member.name,
+        role: member.role,
+        kills: member.kills,
+        weight: memberWeight,
+        actualShare: totalKills > 0 ? member.kills / totalKills : 0,
+        status,
+        connected: true,
+        lastSeen: member.lastSeen,
+      });
+    }
+
+    for (const [id, d] of Object.entries(disconnected)) {
+      if (seen.has(id)) continue;
+      accounts.push({
+        userId: id,
+        name: d.name,
+        role: d.role,
+        kills: d.kills ?? 0,
+        status: "disconnected",
+        connected: false,
+        lastSeen: d.lastSeen,
+        disconnectedAt: d.disconnectedAt,
+      });
+    }
+
+    accounts.sort((a, b) => {
+      if (a.role !== b.role) return a.role === "main" ? -1 : 1;
+      return (a.name ?? "").localeCompare(b.name ?? "");
+    });
+
+    return {
+      reporter: party.reporter,
+      target,
+      inRound,
+      lastSync: party.lastSync ?? null,
+      bias,
+      memberCount: members.length,
+      accounts,
+    };
+  }
+
   async sync(input) {
     if (!Array.isArray(input.accounts)) throw new Error("bad-request");
 
-    const bias = Number(input.bias ?? 0.03);
+    const bias = Number(input.bias ?? DEFAULT_BIAS);
     if (!Number.isFinite(bias) || bias < 0 || bias > 1) throw new Error("bad-request");
     if (input.accounts.length > 8) throw new Error("full");
 
@@ -85,33 +175,55 @@ export class PartyDurableObject {
 
     let party = await this.state.storage.get("party");
     if (!party) party = { reporter: null, members: {}, assignment: null, rollId: 0 };
+    if (!party.disconnected) party.disconnected = {};
+    if (!party.credited) party.credited = {};
 
     const reporter = safeName(input.reporter ?? mains[0].name);
     if (!names.has(reporter.toLowerCase())) throw new Error("not-reporter");
-    party.reporter = reporter;
 
+    const now = Date.now();
     const nextMembers = {};
     for (const account of accounts) {
-      const previous = party.members[account.userId];
+      const previous = party.members[account.userId] ?? party.disconnected[account.userId];
       nextMembers[account.userId] = {
         ...account,
         kills: previous?.kills ?? 0,
-        lastSeen: Date.now(),
+        lastSeen: now,
       };
     }
+
+    for (const [id, prev] of Object.entries(party.members)) {
+      if (!nextMembers[id]) {
+        party.disconnected[id] = { ...prev, disconnectedAt: now };
+      }
+    }
+    for (const id of Object.keys(nextMembers)) {
+      delete party.disconnected[id];
+    }
+    for (const [id, d] of Object.entries(party.disconnected)) {
+      if (now - d.disconnectedAt > 5 * 60 * 1000) delete party.disconnected[id];
+    }
+
     party.members = nextMembers;
+    party.reporter = reporter;
+    party.lastSync = now;
+    party.bias = bias;
 
     if (input.target !== undefined) {
       const target = String(input.target ?? "").trim();
       if (target === "") {
         party.assignment = null;
+        party.credited = {};
       } else {
         party = this.assign(party, safeName(target), bias);
       }
     }
 
     if (input.creditUserId !== undefined && String(input.creditUserId ?? "").trim() !== "") {
-      this.credit(party, safeId(input.creditUserId));
+      const creditId = safeId(input.creditUserId);
+      if (this.credit(party, creditId)) {
+        party.credited[creditId] = now;
+      }
     }
 
     await this.state.storage.put("party", party);
@@ -174,12 +286,13 @@ export class PartyDurableObject {
 
   credit(party, userId) {
     const assignment = party.assignment;
-    if (!assignment || assignment.expiresAt <= Date.now()) return;
-    if (assignment.assigneeId !== userId) return;
+    if (!assignment || assignment.expiresAt <= Date.now()) return false;
+    if (assignment.assigneeId !== userId) return false;
     const member = party.members[userId];
-    if (!member) return;
+    if (!member) return false;
     member.kills += 1;
     party.assignment = null;
+    return true;
   }
 
   snapshot(party, bias) {
@@ -230,6 +343,124 @@ export class PartyDurableObject {
   }
 }
 
+async function handleDashboard(request, env, url) {
+  const keys = String(env.API_KEYS ?? "dev-key")
+    .split(",")
+    .map((key) => key.trim())
+    .filter(Boolean);
+
+  const filterKey = url.searchParams.get("key");
+  const targetKeys = filterKey ? keys.filter((k) => k === filterKey) : keys;
+  if (filterKey && targetKeys.length === 0) return bad("bad-key", 401);
+
+  const sessions = [];
+  for (const key of targetKeys) {
+    try {
+      const id = env.PARTY.idFromName(key);
+      const party = env.PARTY.get(id);
+      const response = await party.fetch(new Request(new URL("/dashboard", url.origin)));
+      const data = await response.json();
+      if (data.ok && data.party) sessions.push(data.party);
+    } catch {
+      // Party DO not initialised yet — skip.
+    }
+  }
+
+  const format = url.searchParams.get("format");
+  const accept = request.headers.get("accept") || "";
+  if (format === "json" || accept.includes("application/json")) {
+    return json({ ok: true, sessions });
+  }
+  return html(renderDashboard(sessions));
+}
+
+function renderDashboard(sessions) {
+  const body = sessions.length === 0
+    ? `<div class="session"><div class="empty">No active parties.</div></div>`
+    : sessions.map(renderSession).join("");
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="refresh" content="3">
+  <title>Farming Party Dashboard</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; padding: 20px; background: #101418; color: #e6edf3; }
+    main { max-width: 1100px; margin: 0 auto; }
+    h1 { margin: 0 0 4px; font-size: 1.4em; }
+    .subtitle { color: #adb6bf; font-size: 0.9em; margin-bottom: 20px; }
+    .session { margin: 16px 0; padding: 20px; border: 1px solid #303840; border-radius: 16px; background: #171c21; }
+    .session-header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .session-title { font-size: 1.05em; font-weight: 600; }
+    .session-meta { color: #adb6bf; font-size: 0.85em; }
+    .target { color: #8bd5ff; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid #262e36; }
+    th { color: #8b96a0; font-weight: 500; font-size: 0.78em; text-transform: uppercase; letter-spacing: 0.05em; }
+    tr:last-child td { border-bottom: none; }
+    .status { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.82em; font-weight: 500; }
+    .status-getting-kill { background: rgba(255, 215, 0, 0.15); color: #ffd700; }
+    .status-waiting-for-turn { background: rgba(138, 180, 248, 0.15); color: #8ab4f8; }
+    .status-satisfied { background: rgba(114, 213, 114, 0.15); color: #72d572; }
+    .status-in-lobby { background: rgba(173, 182, 191, 0.15); color: #adb6bf; }
+    .status-disconnected { background: rgba(255, 107, 107, 0.15); color: #ff6b6b; }
+    .role-main { color: #ffd700; font-weight: 600; }
+    .empty { color: #8b96a0; font-style: italic; padding: 12px 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Farming Party Dashboard</h1>
+    <div class="subtitle">Auto-refreshes every 3 seconds · Add <code>?format=json</code> or <code>Accept: application/json</code> for raw data</div>
+    ${body}
+  </main>
+</body>
+</html>`;
+}
+
+function renderSession(session) {
+  const now = Date.now();
+  const synced = session.lastSync ? `${Math.round((now - session.lastSync) / 1000)}s ago` : "never";
+  const rows = session.accounts.map((acc) => {
+    const statusClass = "status-" + acc.status.replace(/\s+/g, "-");
+    const lastSeen = acc.lastSeen ? `${Math.round((now - acc.lastSeen) / 1000)}s ago` : "never";
+    const roleLabel = acc.role === "main" ? `<span class="role-main">main</span>` : escapeHtml(acc.role);
+    return `<tr>
+      <td>${escapeHtml(acc.name || "?")}</td>
+      <td>${roleLabel}</td>
+      <td>${acc.kills}</td>
+      <td><span class="status ${statusClass}">${escapeHtml(acc.status)}</span></td>
+      <td>${lastSeen}</td>
+    </tr>`;
+  }).join("");
+
+  return `<div class="session">
+    <div class="session-header">
+      <div class="session-title">Party: ${escapeHtml(session.reporter || "unknown")}</div>
+      <div class="session-meta">
+        ${session.inRound
+          ? `Round active · Target: <span class="target">${escapeHtml(session.target)}</span>`
+          : "In lobby"} · Last sync: ${synced}
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr><th>Account</th><th>Role</th><th>Kills</th><th>Status</th><th>Last seen</th></tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>`;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
@@ -237,6 +468,9 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true });
+    }
+    if (request.method === "GET" && url.pathname === "/dashboard") {
+      return handleDashboard(request, env, url);
     }
     if (request.method !== "POST" || url.pathname !== "/sync") return bad("not-found", 404);
 
@@ -266,4 +500,4 @@ export default {
     );
     return response;
   },
-};
+};g

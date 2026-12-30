@@ -1,15 +1,15 @@
 // Next-kill chance is proportional to weight / (kills + 1).
 // Alts have weight 1. The main has weight 1 + bias.
-// At equal kill counts the main is only slightly more likely to be picked.
+// At equal kill counts the main is more likely to be picked.
 // An account that falls behind has a higher score until its kills catch up,
 // so the long-run totals stay on those weights instead of drifting.
 //
-// Full party, bias 0.03:
-//   main share = 1.03 / 8.03 ≈ 12.83%
-//   each alt   = 1 / 8.03    ≈ 12.45%
+// Full party, bias 0.75:
+//   main share = 1.75 / 8.75 = 20.00%
+//   each alt   = 1 / 8.75    ≈ 11.43%
 //   an even split would be 12.5% each.
 
-export const DEFAULT_BIAS = 0.03;
+export const DEFAULT_BIAS = 0.75;
 
 export function memberWeight(role, bias = DEFAULT_BIAS) {
   return role === "main" ? 1 + bias : 1;
