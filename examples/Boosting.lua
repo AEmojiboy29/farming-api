@@ -1,10 +1,10 @@
 --[[
-    ███╗   ██╗███████╗██╗  ██╗██╗   ██╗███████╗
-    ████╗  ██║██╔════╝╚██╗██╔╝██║   ██║██╔════╝
-    ██╔██╗ ██║█████╗   ╚███╔╝ ██║   ██║███████╗
-    ██║╚██╗██║██╔══╝   ██╔██╗ ██║   ██║╚════██║
-    ██║ ╚████║███████╗██╔╝ ██╗╚██████╔╝███████║
-    ╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝
+    ‚Ėą‚Ėą‚Ėą‚ēó   ‚Ėą‚Ėą‚ēó‚Ėą‚Ėą‚Ėą‚Ėą‚Ėą‚Ėą‚Ėą‚ēó‚Ėą‚Ėą‚ēó  ‚Ėą‚Ėą‚ēó‚Ėą‚Ėą‚ēó   ‚Ėą‚Ėą‚ēó‚Ėą‚Ėą‚Ėą‚Ėą‚Ėą‚Ėą‚Ėą‚ēó
+    ‚Ėą‚Ėą‚Ėą‚Ėą‚ēó  ‚Ėą‚Ėą‚ēĎ‚Ėą‚Ėą‚ēĒ‚ēź‚ēź‚ēź‚ēź‚ēĚ‚ēö‚Ėą‚Ėą‚ēó‚Ėą‚Ėą‚ēĒ‚ēĚ‚Ėą‚Ėą‚ēĎ   ‚Ėą‚Ėą‚ēĎ‚Ėą‚Ėą‚ēĒ‚ēź‚ēź‚ēź‚ēź‚ēĚ
+    ‚Ėą‚Ėą‚ēĒ‚Ėą‚Ėą‚ēó ‚Ėą‚Ėą‚ēĎ‚Ėą‚Ėą‚Ėą‚Ėą‚Ėą‚ēó   ‚ēö‚Ėą‚Ėą‚Ėą‚ēĒ‚ēĚ ‚Ėą‚Ėą‚ēĎ   ‚Ėą‚Ėą‚ēĎ‚Ėą‚Ėą‚Ėą‚Ėą‚Ėą‚Ėą‚Ėą‚ēó
+    ‚Ėą‚Ėą‚ēĎ‚ēö‚Ėą‚Ėą‚ēó‚Ėą‚Ėą‚ēĎ‚Ėą‚Ėą‚ēĒ‚ēź‚ēź‚ēĚ   ‚Ėą‚Ėą‚ēĒ‚Ėą‚Ėą‚ēó ‚Ėą‚Ėą‚ēĎ   ‚Ėą‚Ėą‚ēĎ‚ēö‚ēź‚ēź‚ēź‚ēź‚Ėą‚Ėą‚ēĎ
+    ‚Ėą‚Ėą‚ēĎ ‚ēö‚Ėą‚Ėą‚Ėą‚Ėą‚ēĎ‚Ėą‚Ėą‚Ėą‚Ėą‚Ėą‚Ėą‚Ėą‚ēó‚Ėą‚Ėą‚ēĒ‚ēĚ ‚Ėą‚Ėą‚ēó‚ēö‚Ėą‚Ėą‚Ėą‚Ėą‚Ėą‚Ėą‚ēĒ‚ēĚ‚Ėą‚Ėą‚Ėą‚Ėą‚Ėą‚Ėą‚Ėą‚ēĎ
+    ‚ēö‚ēź‚ēĚ  ‚ēö‚ēź‚ēź‚ēź‚ēĚ‚ēö‚ēź‚ēź‚ēź‚ēź‚ēź‚ēź‚ēĚ‚ēö‚ēź‚ēĚ  ‚ēö‚ēź‚ēĚ ‚ēö‚ēź‚ēź‚ēź‚ēź‚ēź‚ēĚ ‚ēö‚ēź‚ēź‚ēź‚ēź‚ēź‚ēź‚ēĚ
 --]]
 
 --!nolint SameLineStatement
@@ -67,33 +67,6 @@ local LocalPlayer, Maid, Enums, Util = S.Players.LocalPlayer, loadstring(game:Ht
         TrackClanPoints = true,
         TrackLevel = false,
         AccountAmt = 6,
-
-
-        -- Farmer: username of the farming account
-        -- Api.Url: URL of your own farming API
-        -- Api.Key: API key configured in the farming API
-        -- Webhook.Enabled: enable Discord notifications
-        -- Webhook.Url: Discord webhook URL
-        -- Webhook.ServerStatus: send one server-status embed
-        -- Webhook.PlayerEvents: send player join/leave embeds
-        -- Webhook.RoundEnd: send match-result embeds
-
-        -- RoundsBeforeKillNeeded: rounds for alts to play before needing a kill (anti-afk)
-        -- KillType: "Stab" or "Throw"
-        -- AttackDelay: min seconds between attacks. The game kicks you under 0.8s so NEVER set it below 0.8; raise toward 1.0+ if a laggy device/connection gets kicked (jitter can make the server read your 0.8s hits as faster)
-        -- DisableRendering: turns off 3D rendering on alt accounts to save resources (shows a hideable overlay)
-        -- AltFpsCap: caps the FPS of alt accounts while rendering is disabled, to save resources (25-30 is the sweet spot)
-
-        -- TrackCoinGain: prints coin gain each round
-        -- TrackClanPoints: prints clan points each round
-        -- TrackLevel: prints level + prestige gained each round
-
-        -- AutoFarm: where you stand next to your target to attack it, for each kill type. X = left/right, Y = up/down (leave at 0 or you drop under the map and might die to the barrier), Z = forward/back
-
-        -- AccountAmt: Minimum players required before farming starts. (dont go more than 6)
-        -- AutoLeave Enabled: if enough accounts disconnect or crash, every account (including the farmer) disconnects / gets kicked
-        -- AutoLeave Trigger: how many accounts must drop before it triggers (1 - 7)
-
     },
 
     SpecialStrings = {
@@ -319,17 +292,18 @@ function Util:Sync()
             local Text = Frame:FindFirstChild("TargetText");
             if Text and type(Text.Text) == "string" and Text.Text ~= "" then Target = Text.Text; end;
         end;
-        if not Target then Target = ""; end;
+        -- FIX 4: don't clear target while PendingCredit is set, so credit can land.
+        if not Target and not self.Round.RoundStarted and not self.PendingCredit then Target = ""; end;
     end;
 
     local Payload = {
-    key = self.Cfg.Api.Key,
-    reporter = self.Cfg.Farmer,
-    accounts = Accounts,
-    target = Target,
-    creditUserId = self.PendingCredit and tostring(LocalPlayer.UserId) or nil,
-    status = self.Round.Status or "",
-    satisfied = self.Round.Satisfied == true,
+        key = self.Cfg.Api.Key,
+        reporter = self.Cfg.Farmer,
+        accounts = Accounts,
+        target = Target,
+        creditUserId = self.PendingCredit and tostring(LocalPlayer.UserId) or nil,
+        status = self.Round.Status or "",
+        satisfied = self.Round.Satisfied == true,
     };
 
     self.PendingCredit = nil;
@@ -500,6 +474,9 @@ function Util:FarmRound()
         local Char = LocalPlayer.Character;
         local Root, Knife = Char and Char:FindFirstChild("HumanoidRootPart"), self:GetProperty("HasKnife");
 
+        -- FIX 2: Move Sync to top so it runs even if dead/in lobby
+        if tick() - self.Flags.SyncAt > 1 then self.Flags.SyncAt = tick(); self.Pri = self:Sync(); end;
+
         if not Knife then self.Round.RoundDone = false; end;
 
         if self.Cfg.KillType == "Throw" and Char and os.clock() >= self.Flags.EquipAt then
@@ -566,8 +543,6 @@ function Util:FarmRound()
         local Humanoid = Char:FindFirstChildOfClass("Humanoid");
         if not Humanoid then return; end;
 
-        if tick() - self.Flags.SyncAt > 1 then self.Flags.SyncAt = tick(); self.Pri = self:Sync(); end;
-
         local Ui = self:GetProperty("UI");
         local Label = Ui and Ui:FindFirstChild("GamemodeMessage");
         Label = Label and Label:FindFirstChild("TextLabel");
@@ -598,6 +573,8 @@ function Util:FarmRound()
 
         local Classic = not (game.PlaceId == 5006801542 or Mode);
         local Chain = Classic and (Pri ~= nil or self.Round.Chaining);
+        -- FIX A: main exits Chain when assigned, so main enters Pri==LocalPlayer branch and actually attacks
+        if Chain and self.IsFarmer and Pri == LocalPlayer then Chain = false; end;
         if Chain then self.Round.Chaining = true; end;
         local Infection = Mode == Enums.ModeHandler.Infection or Mode == Enums.ModeHandler.Infected;
         local AmInfected = Mode == Enums.ModeHandler.Infected;
@@ -616,7 +593,10 @@ function Util:FarmRound()
             Status(self.Round.Satisfied and "Satisfied" or "Getting kill");
             self.ChainSince = self.ChainSince or os.clock();
 
-            if not self.IsFarmer and not self.Round.Satisfied then
+            -- FIX CHAIN: only the API-assigned alt attacks in Chain. Non-assignees orbit main.
+            -- Without this, non-assignee alts attack the same target and steal the kill, and the
+            -- worker rejects their credit (assigneeId mismatch) — the real assignee gets nothing.
+            if not self.IsFarmer and not self.Round.Satisfied and Pri == LocalPlayer then
                 if self.Round.StabbedPlr and self.Round.StabbedPlr.Parent == nil then
                     local Killed = not self.Round.StabbedName or S.Players:FindFirstChild(self.Round.StabbedName) ~= nil;
                     self.Round.StabbedPlr, self.Round.StabbedName = nil, nil;
@@ -628,12 +608,12 @@ function Util:FarmRound()
                 elseif self.Round.StabbedPlr then
                     Goal = self:Fight(Root, self.Round.StabbedPlr.Parent);
                 else
+                    -- FIX C: fall back to closest non-client if UI hidden
                     local Target = self:TargetHandler("Target");
-                    local TargetPlr  = Target and S.Players:FindFirstChild(Target.Name);
-                    local Entry;
-                    Entry = TargetPlr and self.Roster and self.Roster[TargetPlr.UserId];
-                    local Overdue    = os.clock() - self.ChainSince > 3 + ((self.SlotIndex or 1) - 1) * 0.5;
-                    local Ready      = TargetPlr and (Overdue or TargetPlr.Name:lower() == self.Cfg.Farmer:lower() or not self:Client(TargetPlr) or (Entry and Entry.satisfied == true));
+                    if not Target then Target = self:TargetHandler("Closest", Root, self:Client()); end;
+                    local TargetPlr = Target and S.Players:FindFirstChild(Target.Name);
+                    -- Ready: target must be a non-client (never friendly-fire a farmer-group alt)
+                    local Ready = TargetPlr and not self:Client(TargetPlr);
                     local TargetRoot = Ready and Target:FindFirstChild("HumanoidRootPart");
 
                     if TargetRoot then
@@ -644,8 +624,6 @@ function Util:FarmRound()
                 end;
             end;
         elseif self.Round.FarmerPaused and FarmerIn and not self.IsFarmer then
-
-            -- farmer is clearing a non farming party member
 
         elseif Pri == LocalPlayer then
             Status("Needs kill");
@@ -741,8 +719,27 @@ function Util:FarmRound()
             elseif self.Round.StabbedPlr then
                 Goal = self:Fight(Root, self.Round.StabbedPlr.Parent);
             else
+                -- FIX 1: fallback only attacks non-clients to prevent friendly fire
                 local Target;
-                if Classic then Target = self:TargetHandler("Target"); else Target = self:TargetHandler("Closest", Root, nil, Infection); end;
+                if Classic then
+                    -- Classic: wait for assignment, don't attack blindly (Chain handles attacks)
+                    Target = nil;
+                else
+                    local Closest, Best = nil, math.huge;
+                    for _, Player in ipairs(S.Players:GetPlayers()) do
+                        if Player ~= LocalPlayer and not self:Client(Player) then
+                            local Char = S.Workspace:FindFirstChild(Player.Name);
+                            local CharRoot = Char and Char:FindFirstChild("HumanoidRootPart");
+                            local Hum = Char and Char:FindFirstChildOfClass("Humanoid");
+                            if CharRoot and Hum and Hum.Health > 0 and self:GetProperty("InRound", CharRoot.Position) then
+                                local Dist = (Root.Position - CharRoot.Position).Magnitude;
+                                if Dist < Best then Closest, Best = Char, Dist; end;
+                            end;
+                        end;
+                    end;
+                    Target = Closest;
+                end;
+
                 local TargetRoot = Target and Target:FindFirstChild("HumanoidRootPart");
 
                 if TargetRoot then
@@ -842,7 +839,7 @@ function Util:Init()
             Settings = Settings and Settings:FindFirstChild("Settings");
 
             local GoAFK = Settings and Settings:FindFirstChild("GoAFK");
-            
+
             local X = GoAFK and GoAFK:FindFirstChild("X");
             if X then X.Visible = false; end;
 
@@ -1023,7 +1020,7 @@ function Util:Init()
                     Read(Img);
                 end;
 
-                self.Maid.LevelFrame = Frame.ChildAdded:Connect(function(Child) if Child.Name == "a" then Bind(); end; end);
+                self.Maid.LevelFrame = Frame.ChildAdded:Connect(function(Child) if Child.Name == "a" then Bind(); end end);
                 Bind();
             end);
         end;

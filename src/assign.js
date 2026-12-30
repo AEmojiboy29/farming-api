@@ -4,12 +4,15 @@
 // An account that falls behind has a higher score until its kills catch up,
 // so the long-run totals stay on those weights instead of drifting.
 //
-// Full party, bias 0.75:
-//   main share = 1.75 / 8.75 = 20.00%
-//   each alt   = 1 / 8.75    ≈ 11.43%
-//   an even split would be 12.5% each.
+// Full party (main + 7 alts), bias 1.5:
+//   main share = 2.5 / 9.5 ≈ 26.32%
+//   each alt   = 1 / 9.5   ≈ 10.53%
+//
+// Party of 6 (main + 5 alts), bias 1.5:
+//   main share = 2.5 / 7.5 = 33.33%
+//   each alt   = 1 / 7.5   = 13.33%
 
-export const DEFAULT_BIAS = 0.75;
+export const DEFAULT_BIAS = 1.5;
 
 export function memberWeight(role, bias = DEFAULT_BIAS) {
   return role === "main" ? 1 + bias : 1;
