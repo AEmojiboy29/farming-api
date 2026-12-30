@@ -4,7 +4,7 @@ const corsHeaders = {
   "access-control-allow-headers": "content-type",
 };
 
-const DEFAULT_BIAS = 0.75;
+const DEFAULT_BIAS = 1.5;
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
