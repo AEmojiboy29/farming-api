@@ -37,7 +37,7 @@ local LocalPlayer, Maid, Enums, Util = S.Players.LocalPlayer, loadstring(game:Ht
         Api = {
             Url = "https://farming-api.matsnowee.workers.dev/",
             Key = "daddypuff",
-            Bias = 1,
+            Bias = 0.75,
         },
         Webhook = {
             Enabled = true,
