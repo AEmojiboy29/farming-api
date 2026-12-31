@@ -37,7 +37,7 @@ local LocalPlayer, Maid, Enums, Util = S.Players.LocalPlayer, loadstring(game:Ht
         Api = {
             Url = "https://farming-api.matsnowee.workers.dev/",
             Key = "daddypuff",
-            Bias = 0.75,
+            Bias = 1, -- Main weight = 2. Alts = 1. Main gets ~22% of kills in an 8-player party.
         },
         Webhook = {
             Enabled = true,
@@ -68,37 +68,6 @@ local LocalPlayer, Maid, Enums, Util = S.Players.LocalPlayer, loadstring(game:Ht
         TrackClanPoints = true,
         TrackLevel = false,
         AccountAmt = 6,
-
-
-        -- Farmer: username of the farming account
-        -- Api.Url: URL of your own farming API
-        -- Api.Key: API key configured in the farming API
-        -- Api.Bias: main weight bonus (0 - 5, requires the updated worker).
-        --           main share = (1 + bias) / (1 + bias + alts)
-        --           1.5 with 7 alts -> main 26.3%, each alt 10.5%
-        --           1.5 with 5 alts -> main 33.3%, each alt 13.3%
-        -- Webhook.Enabled: enable Discord notifications
-        -- Webhook.Url: Discord webhook URL
-        -- Webhook.ServerStatus: send one server-status embed
-        -- Webhook.PlayerEvents: send player join/leave embeds
-        -- Webhook.RoundEnd: send match-result embeds
-
-        -- RoundsBeforeKillNeeded: rounds for alts to play before needing a kill (anti-afk)
-        -- KillType: "Stab" or "Throw"
-        -- AttackDelay: min seconds between attacks. The game kicks you under 0.8s so NEVER set it below 0.8; raise toward 1.0+ if a laggy device/connection gets kicked (jitter can make the server read your 0.8s hits as faster)
-        -- DisableRendering: turns off 3D rendering on alt accounts to save resources (shows a hideable overlay)
-        -- AltFpsCap: caps the FPS of alt accounts while rendering is disabled, to save resources (25-30 is the sweet spot)
-
-        -- TrackCoinGain: prints coin gain each round
-        -- TrackClanPoints: prints clan points each round
-        -- TrackLevel: prints level + prestige gained each round
-
-        -- AutoFarm: where you stand next to your target to attack it, for each kill type. X = left/right, Y = up/down (leave at 0 or you drop under the map and might die to the barrier), Z = forward/back
-
-        -- AccountAmt: Minimum players required before farming starts. (dont go more than 6)
-        -- AutoLeave Enabled: if enough accounts disconnect or crash, every account (including the farmer) disconnects / gets kicked
-        -- AutoLeave Trigger: how many accounts must drop before it triggers (1 - 7)
-
     },
 
     SpecialStrings = {
@@ -113,8 +82,6 @@ local LocalPlayer, Maid, Enums, Util = S.Players.LocalPlayer, loadstring(game:Ht
     Flags = {};
     Round = {};
 };
-
--- FYI: if maid or enum ever fails to fetch contact me on discord (@luvq2)
 
 Util.Maid = Maid and Maid.new() or nil; if not Util.Maid then warn("Failed to fetch maid module") getgenv().IsRunning = nil return end
 if not Enums then warn("Failed to fetch enums module") getgenv().IsRunning = nil return end;Enums.new("ModeHandler", { "Juggernaut", "JuggernautEnemy", "FFA", "Infection", "Infected" });
@@ -161,7 +128,6 @@ function Util:Client(Player: Player?)
 
     if Player then
         if Player.Name:lower() == Name then return true; end;
-        -- No roster yet = treat everyone as friendly so alts never blind-fire during an API outage
         if not self.Established then return true; end;
         return self.Roster and self.Roster[Player.UserId] ~= nil;
     end;
@@ -305,7 +271,6 @@ function Util:Sync()
     local Name = self.Cfg.Farmer:lower();
     local FarmerPlr = self:Client();
 
-    -- Worker requires exactly one "main" in accounts; don't spam it while the farmer isn't here
     if not FarmerPlr then return self.Pri; end;
 
     local Accounts, Alts = {}, {};
@@ -319,7 +284,6 @@ function Util:Sync()
         if not IsMain then Alts[#Alts + 1] = Player.UserId; end;
     end;
 
-    -- Worker caps the party at 8; keep main + self first so a 9th player can't 409 the whole party
     if #Accounts > 8 then
         table.sort(Accounts, function(A, B)
             local function Rank(E)
@@ -346,7 +310,6 @@ function Util:Sync()
             local Text = Frame:FindFirstChild("TargetText");
             if Text and type(Text.Text) == "string" and Text.Text ~= "" then Target = Text.Text; end;
         end;
-        -- Only clear when the round is over AND no credit is pending, so death/round-end doesn't wipe the assignment early
         if not Target and not self.Round.RoundStarted and not self.PendingCredit then Target = ""; end;
     end;
 
@@ -369,12 +332,11 @@ function Util:Sync()
             self.Flags.LastApiWarn = os.clock();
             warn(("[API] %s"):format(Error));
         end;
-        -- keep the last good assignment briefly so a network blip doesn't stall the round
         if self.PriAt and os.clock() - self.PriAt < 10 then return self.Pri; end;
         return nil;
     end;
 
-    self.PendingCredit = nil; -- only consumed on success, so a failed request retries the credit
+    self.PendingCredit = nil;
 
     self.Roster, self.Established = {}, Data.established == true;
     for _, Member in ipairs(Data.roster or {}) do
@@ -401,62 +363,48 @@ function Util:Sync()
 
     self.Pri, self.PriAt = Pri, os.clock();
     return Pri;
-end; --string.reverse("c: gniddiks pots")
+end;
 
 function Util:TargetHandler(Mode: string, Root: BasePart?, Exclude: Player?, SkipInfected: boolean?)
     if Mode == "Target" then
         local Ui = self:GetProperty("UI");
         local Frame = Ui and Ui:FindFirstChild("Target");
-
         if not Frame or not Frame.Visible then return nil; end;
-
         local Name = Frame:FindFirstChild("TargetText");
         Name = Name and Name.Text;
-
         if not Name or Name == "" then return nil; end;
-
         local Model = S.Workspace:FindFirstChild(Name);
         local Humanoid, TargetRoot = Model and Model:FindFirstChildOfClass("Humanoid"), Model and Model:FindFirstChild("HumanoidRootPart");
-
         if Humanoid and Humanoid.Health > 0 and TargetRoot and self:GetProperty("InRound", TargetRoot.Position) then return Model; end;
-
         return nil;
     end;
 
     local Closest, Best = nil, math.huge;
-
     for _, Player in ipairs(S.Players:GetPlayers()) do
         local Character = Player ~= LocalPlayer and Player ~= Exclude and S.Workspace:FindFirstChild(Player.Name);
         local TargetRoot, Humanoid, Head = Character and Character:FindFirstChild("HumanoidRootPart"), Character and Character:FindFirstChildOfClass("Humanoid"), SkipInfected and Character and Character:FindFirstChild("Head");
-
         if TargetRoot and Humanoid and Humanoid.Health > 0 and self:GetProperty("InRound", TargetRoot.Position) and not (Head and Head:FindFirstChildWhichIsA("SelectionBox")) then
             local Dist = (Root.Position - TargetRoot.Position).Magnitude;
             if Dist < Best then Closest, Best = Character, Dist; end;
         end;
     end;
-
     return Closest;
 end;
 
 function Util:Attack(Target: Instance, ForceStab: boolean?)
     assert(typeof(Target) == "Instance", "Attack expects an Instance");
-
     if self.Cfg.KillType == "Throw" and not ForceStab then
         local Character, Backpack = LocalPlayer.Character, LocalPlayer:FindFirstChild("Backpack");
         local Knife, Head, Remote = (Character and Character:FindFirstChild("Knife")) or (Backpack and Backpack:FindFirstChild("Knife")), Target:FindFirstChild("Head"), S.ReplicatedStorage:FindFirstChild("Remotes");
         Remote = Remote and Remote:FindFirstChild("ThrowKnife");
-
         if not (Knife and Head and Remote) then return; end;
-
         local Handle, Rotate = Knife:FindFirstChild("Handle"), Knife:FindFirstChild("throwOrientation") or Knife:FindFirstChild("RotateValue");
         local Decoration = Handle and Handle:FindFirstChild("KnifeDecorationHandle");
-
         pcall(function() Remote:FireServer(Head.Position, Decoration and Decoration.Transparency or 0, Rotate and Rotate.Value or CFrame.new()); end);
     else
         local Scripts = LocalPlayer:FindFirstChild("PlayerScripts");
         local Handler = Scripts and Scripts:FindFirstChild("localknifehandler");
         local Hit = Handler and Handler:FindFirstChild("HitCheck");
-
         if Hit then Hit:Fire(Target); end;
     end;
 end;
@@ -533,11 +481,9 @@ function Util:Fight(Root: BasePart, Target: Instance, Hold: boolean?)
     return Goal, Attacked;
 end;
 
--- psst you should buy nexus hub
-
 function Util:FarmRound()
     self.Flags.SyncAt, self.Flags.EquipAt, self.Flags.CollideAt = 0, 0, 0;
-    self.Flags.SyncJitter = math.random(0, 400) / 1000; -- stagger 8 clients so they don't all hit the API on the same frame
+    self.Flags.SyncJitter = math.random(0, 400) / 1000;
 
     local function Status(New: string)
         assert(type(New) == "string", "Status expects a string");
@@ -548,7 +494,6 @@ function Util:FarmRound()
         local Char = LocalPlayer.Character;
         local Root, Knife = Char and Char:FindFirstChild("HumanoidRootPart"), self:GetProperty("HasKnife");
 
-        -- Sync at the top so it runs even when dead / in lobby (keeps the assignment alive)
         if tick() - self.Flags.SyncAt > (1 + self.Flags.SyncJitter) then self.Flags.SyncAt = tick(); self.Pri = self:Sync(); end;
 
         if not Knife then self.Round.RoundDone = false; end;
@@ -647,7 +592,6 @@ function Util:FarmRound()
 
         local Classic = not (game.PlaceId == 5006801542 or Mode);
         local Chain = Classic and (Pri ~= nil or self.Round.Chaining);
-        -- Main always exits Chain: it farms via the Assassin branch, or attacks via Pri==LocalPlayer when assigned
         if Chain and self.IsFarmer then Chain = false; end;
         if Chain then self.Round.Chaining = true; end;
         local Infection = Mode == Enums.ModeHandler.Infection or Mode == Enums.ModeHandler.Infected;
@@ -667,8 +611,6 @@ function Util:FarmRound()
             Status(self.Round.Satisfied and "Satisfied" or (Pri == LocalPlayer and "Getting kill" or "Waiting for turn"));
             self.ChainSince = self.ChainSince or os.clock();
 
-            -- Only the API-assigned alt attacks. Non-assignees orbit; if they stole the kill the
-            -- worker would reject their credit (assigneeId mismatch) and the rotation would stall.
             if not self.IsFarmer and not self.Round.Satisfied and Pri == LocalPlayer then
                 if self.Round.StabbedPlr and self.Round.StabbedPlr.Parent == nil then
                     local Killed = not self.Round.StabbedName or S.Players:FindFirstChild(self.Round.StabbedName) ~= nil;
@@ -682,7 +624,6 @@ function Util:FarmRound()
                 elseif self.Round.StabbedPlr then
                     Goal = self:Fight(Root, self.Round.StabbedPlr.Parent);
                 else
-                    -- Assignee kills its own UI target; fall back to closest (excluding farmer) if UI hidden
                     local Target = self:TargetHandler("Target");
                     if not Target then Target = self:TargetHandler("Closest", Root, self:Client()); end;
                     local TargetRoot = Target and Target:FindFirstChild("HumanoidRootPart");
@@ -695,9 +636,7 @@ function Util:FarmRound()
                 end;
             end;
         elseif self.Round.FarmerPaused and FarmerIn and not self.IsFarmer then
-
             -- farmer is clearing a non farming party member
-
         elseif Pri == LocalPlayer then
             Status("Needs kill");
             if self.Round.StabbedPlr and self.Round.StabbedPlr.Parent == nil then
@@ -729,36 +668,47 @@ function Util:FarmRound()
             end;
         elseif Assassin == LocalPlayer then
             Status("Farming");
-            local Grounded = Humanoid.FloorMaterial ~= Enum.Material.Air;
-
-            local Target;
-            if Classic then Target = self:TargetHandler("Target");
-            elseif Infection or Mode == Enums.ModeHandler.Juggernaut or Mode == Enums.ModeHandler.JuggernautEnemy then Target = self:TargetHandler("Closest", Root, Pri, Infection);
+            
+            -- CRITICAL FIX: If an alt is assigned to get the kill, the main MUST NOT compete for it.
+            -- If the main steals the kill, the alt claims the API credit, keeping the main's 
+            -- API kill count at 0, which keeps the main's score high, breaking the rotation.
+            if self.Pri and self.Pri ~= LocalPlayer then
+                local FPlr = self:Client();
+                local FRoot = FPlr and S.Workspace:FindFirstChild(FPlr.Name);
+                FRoot = FRoot and FRoot:FindFirstChild("HumanoidRootPart");
+                if FRoot then
+                    Goal = self:OrbitSlot(FRoot.Position, Root);
+                end;
             else
-                local Want = self:TargetHandler("Target");
-                local WantRoot = Want and Want:FindFirstChild("HumanoidRootPart");
-                local Range = self.Cfg.KillType == "Throw" and 14 or 6;
-                Target = WantRoot and (Root.Position - WantRoot.Position).Magnitude <= Range and Want or self:TargetHandler("Closest", Root, Pri);
-            end;
-            local TargetRoot, TargetPlr = Target and Target:FindFirstChild("HumanoidRootPart"), Target and S.Players:FindFirstChild(Target.Name);
-            local NonClient = TargetPlr and TargetPlr ~= LocalPlayer and not self:Client(TargetPlr);
+                local Grounded = Humanoid.FloorMaterial ~= Enum.Material.Air;
+                local Target;
+                if Classic then Target = self:TargetHandler("Target");
+                elseif Infection or Mode == Enums.ModeHandler.Juggernaut or Mode == Enums.ModeHandler.JuggernautEnemy then Target = self:TargetHandler("Closest", Root, Pri, Infection);
+                else
+                    local Want = self:TargetHandler("Target");
+                    local WantRoot = Want and Want:FindFirstChild("HumanoidRootPart");
+                    local Range = self.Cfg.KillType == "Throw" and 14 or 6;
+                    Target = WantRoot and (Root.Position - WantRoot.Position).Magnitude <= Range and Want or self:TargetHandler("Closest", Root, Pri);
+                end;
+                local TargetRoot, TargetPlr = Target and Target:FindFirstChild("HumanoidRootPart"), Target and S.Players:FindFirstChild(Target.Name);
+                local NonClient = TargetPlr and TargetPlr ~= LocalPlayer and not self:Client(TargetPlr);
 
-            if TargetRoot and NonClient then
-                self.Round.Paused = true;
-                Goal = self:Fight(Root, Target);
-            else
-                if TargetRoot then Goal = self:Fight(Root, Target, true); end;
-                if not Goal then
-                    if self.Home and (Root.Position - self.Home.Position).Magnitude > 4 then
-                        self.Round.Paused, Goal = true, self.Home;
-                    elseif Grounded then
-                        self.Home = CFrame.new(Root.Position);
+                if TargetRoot and NonClient then
+                    self.Round.Paused = true;
+                    Goal = self:Fight(Root, Target);
+                else
+                    if TargetRoot then Goal = self:Fight(Root, Target, true); end;
+                    if not Goal then
+                        if self.Home and (Root.Position - self.Home.Position).Magnitude > 4 then
+                            self.Round.Paused, Goal = true, self.Home;
+                        elseif Grounded then
+                            self.Home = CFrame.new(Root.Position);
+                        end;
                     end;
                 end;
             end;
         elseif Infection then
             Status(AmInfected and "Infecting" or "Getting infected");
-
             if AmInfected then
                 local Target = self:TargetHandler("Closest", Root, nil, true);
                 if Target and Target:FindFirstChild("HumanoidRootPart") then Goal = self:Fight(Root, Target); end;
@@ -771,7 +721,6 @@ function Util:FarmRound()
             Status("Farming");
             local AssassinChar = S.Workspace:FindFirstChild(Assassin.Name);
             local AssassinRoot = AssassinChar and AssassinChar:FindFirstChild("HumanoidRootPart");
-
             if AssassinRoot and self:GetProperty("InRound", AssassinRoot.Position) then
                 if Assassin ~= LocalPlayer and not self:Client(Assassin) then
                     Goal = self:Fight(Root, AssassinChar);
@@ -796,10 +745,8 @@ function Util:FarmRound()
             else
                 local Target;
                 if Classic then
-                    -- No assignment: hold position, don't freestyle (Chain handles scheduled kills)
                     Target = nil;
                 else
-                    -- Only attack non-clients here, never friendly-fire a party member
                     local Closest, Best = nil, math.huge;
                     for _, Player in ipairs(S.Players:GetPlayers()) do
                         if Player ~= LocalPlayer and not self:Client(Player) then
@@ -816,7 +763,6 @@ function Util:FarmRound()
                 end;
 
                 local TargetRoot = Target and Target:FindFirstChild("HumanoidRootPart");
-
                 if TargetRoot then
                     local Attacked;
                     Goal, Attacked = self:Fight(Root, Target);
@@ -825,7 +771,6 @@ function Util:FarmRound()
             end;
         end;
 
-        -- Orbit the farmer's body even when dead so alts don't scatter/idle
         if not Goal and not self.IsFarmer and FarmerRoot then Goal = self:OrbitSlot(FarmerRoot.Position, Root); end;
 
         if Goal then
@@ -848,7 +793,6 @@ function Util:RoundEnd()
     else
         self.PendingCredit = self.Round.Satisfied == true;
         Rounds(); self.Round.StabbedPlr = nil; self.Pri = self:Sync();
-        -- Clear Satisfied AFTER the sync so the credit payload included it
         self.Round.Satisfied = false;
     end;
 
@@ -861,42 +805,29 @@ end;
 function Util:DisableRendering()
     if self.Flags.RenderDone then return; end;
     self.Flags.RenderDone = true;
-
     pcall(function() S.RunService:Set3dRenderingEnabled(false); end);
-
     if getfpscap and setfpscap then self.Flags.FPS = getfpscap(); setfpscap(self.Cfg.AltFpsCap); end;
 
     local Gui, Cover, Title, Sub, Button, Corner = Instance.new("ScreenGui"), Instance.new("Frame"), Instance.new("TextLabel"), Instance.new("TextLabel"), Instance.new("TextButton"), Instance.new("UICorner");
-
     Gui.Name, Gui.IgnoreGuiInset, Gui.ResetOnSpawn, Gui.DisplayOrder, Gui.ZIndexBehavior = S.HttpService:GenerateGUID(false), true, false, 2147483647, Enum.ZIndexBehavior.Sibling;
-
     Cover.Size, Cover.BackgroundColor3, Cover.BorderSizePixel, Cover.Parent = UDim2.fromScale(1, 1), Color3.new(0, 0, 0), 0, Gui;
-
     Title.AnchorPoint, Title.Position, Title.Size, Title.BackgroundTransparency, Title.Font, Title.Text, Title.TextColor3, Title.TextScaled, Title.Parent = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.44), UDim2.fromScale(0.7, 0.09), 1, Enum.Font.GothamBold, "3D Rendering disabled", Color3.new(1, 1, 1), true, Cover;
-
     Sub.AnchorPoint, Sub.Position, Sub.Size, Sub.BackgroundTransparency, Sub.Font, Sub.Text, Sub.TextColor3, Sub.TextScaled, Sub.Parent = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.52), UDim2.fromScale(0.6, 0.045), 1, Enum.Font.Gotham, "This is to save client resources :D", Color3.fromRGB(190, 190, 190), true, Cover;
-
     Button.AnchorPoint, Button.Position, Button.Size, Button.BackgroundColor3, Button.Font, Button.Text, Button.TextColor3, Button.TextScaled, Button.AutoButtonColor, Button.Parent = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.62), UDim2.fromScale(0.26, 0.055), Color3.fromRGB(30, 30, 30), Enum.Font.Gotham, "Want to re-enable it?", Color3.new(1, 1, 1), true, true, Cover;
-
     Corner.CornerRadius, Corner.Parent = UDim.new(0, 8), Button;
-
     Button.MouseButton1Click:Connect(function()
         pcall(function() S.RunService:Set3dRenderingEnabled(true); end);
         if self.Flags.FPS then setfpscap(self.Flags.FPS); end;
         Gui:Destroy();
         self.RenderGui = nil;
     end);
-
     pcall(function() Gui.Parent = (gethui and gethui()) or S.CoreGui:FindFirstChild("RobloxGui") or S.CoreGui; end);
     self.RenderGui = Gui;
 end;
 
 function Util:Init()
     self.IsFarmer = LocalPlayer.Name:lower() == self.Cfg.Farmer:lower();
-
-    if not (request or http_request) then
-        warn("Your executor does not support requests"); getgenv().IsRunning = nil; return;
-    end;
+    if not (request or http_request) then warn("Your executor does not support requests"); getgenv().IsRunning = nil; return; end;
 
     self.Roster, self.Established, self.Flags.Party, self.Flags.Drops = {}, false, {}, 0;
     local Initial = self:Sync();
@@ -905,31 +836,24 @@ function Util:Init()
     pcall(function() self.VotePad = S.Workspace:WaitForChild("Lobby", 10):WaitForChild("VoteStation", 10):WaitForChild("pad3", 10).Position; end);
     self:ConnectionHandler();
 
-    -- Disable rendering immediately on alts so you can see the script is alive even while it waits on the party
     if not self.IsFarmer and self.Cfg.DisableRendering then self:DisableRendering(); end;
 
     pcall(function()
         local Ui = self:GetProperty("UI");
         local Notifier = Ui and Ui:FindFirstChild("AFKNotifier");
         if not Notifier then return; end;
-
         self.Maid.AFK = Notifier:GetPropertyChangedSignal("Visible"):Connect(function()
             if not Notifier.Visible then return; end;
             print(("[%s] AFK detected, bypassing.."):format(LocalPlayer.Name));
-
             local Remote = S.ReplicatedStorage:FindFirstChild("Remotes");
             Remote = Remote and Remote:FindFirstChild("SetSettings");
             if Remote then pcall(function() Remote:FireServer(false, false, true, false, true, true); end); end;
-
             local Settings = Ui:FindFirstChild("Settings");
             Settings = Settings and Settings:FindFirstChild("SideBar");
             Settings = Settings and Settings:FindFirstChild("Settings");
-
             local GoAFK = Settings and Settings:FindFirstChild("GoAFK");
-
             local X = GoAFK and GoAFK:FindFirstChild("X");
             if X then X.Visible = false; end;
-
             Notifier.Visible = false;
         end);
     end);
@@ -942,17 +866,12 @@ function Util:Init()
     if self.Cfg.Webhook.PlayerEvents and self.IsFarmer then
         self.Maid.PlayerJoinWebhook = S.Players.PlayerAdded:Connect(function(Player)
             self.Flags.JoinTimes[Player.UserId] = os.time();
-            self:SendWebhook(
-                ("%s joined the game"):format(Player.Name),
-                "A player joined the farming server.",
-                {
-                    { name = "Username"; value = Player.Name; inline = true };
-                    { name = "User ID"; value = tostring(Player.UserId); inline = true };
-                    { name = "Account Age"; value = ("%d days"):format(Player.AccountAge); inline = true };
-                    { name = "Players Online"; value = ("%d/10"):format(#S.Players:GetPlayers()); inline = true };
-                },
-                65280
-            );
+            self:SendWebhook(("%s joined the game"):format(Player.Name), "A player joined the farming server.", {
+                { name = "Username"; value = Player.Name; inline = true },
+                { name = "User ID"; value = tostring(Player.UserId); inline = true },
+                { name = "Account Age"; value = ("%d days"):format(Player.AccountAge); inline = true },
+                { name = "Players Online"; value = ("%d/10"):format(#S.Players:GetPlayers()); inline = true },
+            }, 65280);
         end);
     end;
 
@@ -963,7 +882,6 @@ function Util:Init()
             if self.Flags.Drops >= self.Cfg.AutoLeave.Trigger then
                 warn(("[%s] %d account(s) dropped, leaving the server."):format(LocalPlayer.Name, self.Flags.Drops));
                 getgenv().StopFarm();
-                local Title, Desc = "Nexus Boosting", ("%d accounts have dropped, all accounts have been automatically disconnected."):format(self.Flags.Drops);
                 LocalPlayer:Kick("If you're reading this, you are gay :3");
                 task.spawn(function()
                     pcall(function()
@@ -971,30 +889,25 @@ function Util:Init()
                         local Prompt = Overlay:WaitForChild("ErrorPrompt");
                         local ErrorTitle = Prompt:WaitForChild("TitleFrame"):WaitForChild("ErrorTitle");
                         local ErrorMessage = Prompt:WaitForChild("MessageArea"):WaitForChild("ErrorFrame"):WaitForChild("ErrorMessage");
-                        ErrorTitle.Text, ErrorMessage.Text = Title, Desc;
-                        ErrorTitle:GetPropertyChangedSignal("Text"):Connect(function() ErrorTitle.Text = Title; end);
-                        ErrorMessage:GetPropertyChangedSignal("Text"):Connect(function() ErrorMessage.Text = Desc; end);
+                        ErrorTitle.Text, ErrorMessage.Text = "Nexus Boosting", ("%d accounts have dropped, all accounts have been automatically disconnected."):format(self.Flags.Drops);
+                        ErrorTitle:GetPropertyChangedSignal("Text"):Connect(function() ErrorTitle.Text = "Nexus Boosting"; end);
+                        ErrorMessage:GetPropertyChangedSignal("Text"):Connect(function() ErrorMessage.Text = ("%d accounts have dropped, all accounts have been automatically disconnected."):format(self.Flags.Drops); end);
                     end);
                 end);
                 return;
             end;
         end;
-        if Player.Name:lower() == self.Cfg.Farmer:lower() then print(("[%s] "):format(LocalPlayer.Name) .. "farmer left, waiting.."); end;
+        if Player.Name:lower() == self.Cfg.Farmer:lower() then print(("[%s] farmer left, waiting.."):format(LocalPlayer.Name)); end;
         if self.Cfg.Webhook.PlayerEvents and self.IsFarmer then
             local JoinTime = self.Flags.JoinTimes[Player.UserId] or os.time();
             local Minutes = math.floor((os.time() - JoinTime) / 60);
             self.Flags.JoinTimes[Player.UserId] = nil;
-            self:SendWebhook(
-                ("%s left the game"):format(Player.Name),
-                "A player disconnected from the farming server.",
-                {
-                    { name = "Username"; value = Player.Name; inline = true };
-                    { name = "User ID"; value = tostring(Player.UserId); inline = true };
-                    { name = "Time Spent"; value = ("%d minutes"):format(Minutes); inline = true };
-                    { name = "Players Left"; value = ("%d/10"):format(#S.Players:GetPlayers() - 1); inline = true };
-                },
-                16711680
-            );
+            self:SendWebhook(("%s left the game"):format(Player.Name), "A player disconnected from the farming server.", {
+                { name = "Username"; value = Player.Name; inline = true },
+                { name = "User ID"; value = tostring(Player.UserId); inline = true },
+                { name = "Time Spent"; value = ("%d minutes"):format(Minutes); inline = true },
+                { name = "Players Left"; value = ("%d/10"):format(#S.Players:GetPlayers() - 1); inline = true },
+            }, 16711680);
         end;
     end);
 
@@ -1005,14 +918,12 @@ function Util:Init()
             if MatchResults and MatchResults:IsA("RemoteEvent") then
                 self.Maid.MatchWebhook = MatchResults.OnClientEvent:Connect(function(_, _, _, _, _, _, _, PlayersTable)
                     if type(PlayersTable) ~= "table" then return; end;
-
                     local TopKiller, TopKills = nil, -1;
                     for _, PlayerData in pairs(PlayersTable) do
                         if type(PlayerData) == "table" and (PlayerData.Kills or 0) > TopKills then
                             TopKiller, TopKills = PlayerData.Name, PlayerData.Kills;
                         end;
                     end;
-
                     if TopKills < 0 then TopKiller, TopKills = nil, 0; end;
                     self:SendRoundWebhook(TopKiller, TopKills, PlayersTable);
                 end);
@@ -1020,11 +931,7 @@ function Util:Init()
         end);
     end;
 
-    task.delay(5, function()
-        if getgenv().IsRunning then self:SendServerStatus(); end;
-    end);
-
-    -- :3
+    task.delay(5, function() if getgenv().IsRunning then self:SendServerStatus(); end; end);
 
     self.Maid.AntiAFK = LocalPlayer.Idled:Connect(function()
         S.VirtualInputManager:SendKeyEvent(true, "W", false, game);
@@ -1039,9 +946,7 @@ function Util:Init()
         if self.Cfg.TrackCoinGain then
             local Tokens = Ui:WaitForChild("Shop"):WaitForChild("TopBar"):WaitForChild("UtilBar"):WaitForChild("Tokens"):WaitForChild("TextLabel");
             Coins.N, Coins.Last = 0, tonumber((Tokens.Text:gsub("%D", ""))) or 0;
-            self.Maid.Coins = Tokens:GetPropertyChangedSignal("Text"):Connect(function()
-                Coins(tonumber((Tokens.Text:gsub("%D", ""))) or 0);
-            end);
+            self.Maid.Coins = Tokens:GetPropertyChangedSignal("Text"):Connect(function() Coins(tonumber((Tokens.Text:gsub("%D", ""))) or 0); end);
         end;
 
         if self.Cfg.TrackClanPoints then
@@ -1055,7 +960,6 @@ function Util:Init()
                         Grid = Grid and Grid:FindFirstChild("InfoPage");
                         Grid = Grid and Grid:FindFirstChild("PlayerHold");
                         Grid = Grid and Grid:FindFirstChild("GlobalGrid");
-
                         for _, Slot in ipairs(Grid and Grid:GetChildren() or {}) do
                             local Name = Slot.Name == "ClanViewSlot" and Slot:FindFirstChild("TextLabel");
                             local Pts = Name and (Name.Text:lower() == LocalPlayer.Name:lower() or Name.Text:lower() == LocalPlayer.DisplayName:lower()) and Slot:FindFirstChild("alltimepts");
@@ -1063,7 +967,6 @@ function Util:Init()
                             if Pts then Value = tonumber((Pts.Text:gsub("%D", ""))) or 0; break; end;
                         end;
                     end);
-
                     if Value then
                         self.InClan = true;
                         if self.Flags.GotFirst then ClanPoints(Value);
@@ -1078,25 +981,19 @@ function Util:Init()
             task.spawn(function()
                 local Frame = Ui:WaitForChild("PlayerList"):WaitForChild("Frame");
                 self.Flags.GotLevel = false;
-
                 local function Read(Img)
                     local LevelLabel, MaxLabel = Img:FindFirstChild("Level"), Img:FindFirstChild("maxPrestige");
                     local Lvl = LevelLabel and tonumber((LevelLabel.Text:gsub("%D", "")));
                     local Pre = tonumber(Img.Image:match("prestige(%d+)")) or (MaxLabel and tonumber((MaxLabel.Text:gsub("%D", "")))) or 0;
                     if not Lvl then return; end;
-                    if self.Flags.GotLevel then
-                        Level(Lvl); Prestige(Pre);
-                    else
-                        Level.N, Level.Last, Prestige.N, Prestige.Last, self.Flags.GotLevel = 0, Lvl, 0, Pre, true;
-                    end;
+                    if self.Flags.GotLevel then Level(Lvl); Prestige(Pre);
+                    else Level.N, Level.Last, Prestige.N, Prestige.Last, self.Flags.GotLevel = 0, Lvl, 0, Pre, true; end;
                 end;
-
                 local function Bind()
                     local Card = Frame:FindFirstChild("a");
                     local Img = Card and Card:FindFirstChild("PrestigeImg");
                     self.Maid.LevelCard = Card and Card.ChildAdded:Connect(Bind) or nil;
                     if not Img then return; end;
-
                     local Sub = Maid.new();
                     self.Maid.LevelBind = Sub;
                     Sub.Image = Img:GetPropertyChangedSignal("Image"):Connect(function() Read(Img); end);
@@ -1106,7 +1003,6 @@ function Util:Init()
                     if MaxLabel then Sub.MaxText = MaxLabel:GetPropertyChangedSignal("Text"):Connect(function() Read(Img); end); end;
                     Read(Img);
                 end;
-
                 self.Maid.LevelFrame = Frame.ChildAdded:Connect(function(Child) if Child.Name == "a" then Bind(); end; end);
                 Bind();
             end);
@@ -1121,7 +1017,6 @@ function Util:Init()
                 repeat task.wait(0.1); until os.clock() >= Deadline or not Results.Visible or not self:GetProperty("HasKnife");
                 self.Round.EndPending = false;
                 if self.Round.RoundStarted and Results.Visible and not self:GetProperty("HasKnife") then
-                    -- Satisfied is NOT reset here; RoundEnd reads it for the credit, then clears it
                     self.Round.RoundStarted, self.Round.RoundDone, self.Round.Mode = false, true, nil;
                     self:RoundEnd();
                 end;
@@ -1134,11 +1029,9 @@ function Util:Init()
             self.Flags.SpawnSince = nil;
             while getgenv().IsRunning do
                 task.wait(0.25);
-
                 local Char = LocalPlayer.Character;
                 local Root = Char and Char:FindFirstChild("HumanoidRootPart");
                 local NearSpawn = Root ~= nil and not self:GetProperty("InRound", Root.Position);
-
                 if not NearSpawn then
                     self.Flags.SpawnSince, self.Round.FFADone = nil, false;
                 else
@@ -1146,10 +1039,8 @@ function Util:Init()
                     local Ui = self:GetProperty("UI");
                     local Target = Ui and Ui:FindFirstChild("Target");
                     local Ended = os.clock() - self.Flags.SpawnSince >= 1 and not self:GetProperty("HasKnife") and not (Target and Target.Visible);
-
                     if Ended and not self.Round.FFADone then
                         self.Round.FFADone = true;
-                        -- Satisfied NOT reset here either; RoundEnd handles it
                         self.Round.RoundStarted, self.Round.RoundDone, self.Round.Mode = false, true, nil;
                         self:RoundEnd();
                     end;
@@ -1174,11 +1065,9 @@ function Util:Init()
                 else Why = ("waiting for players (%d/%d)"):format(#S.Players:GetPlayers(), self.Cfg.AccountAmt or 0); end;
                 print(("[%s] %s"):format(LocalPlayer.Name, Why));
             end;
-        until not getgenv().IsRunning
-            or (self:Client() and self.Established and (not self.Cfg.AccountAmt or #S.Players:GetPlayers() >= self.Cfg.AccountAmt));
+        until not getgenv().IsRunning or (self:Client() and self.Established and (not self.Cfg.AccountAmt or #S.Players:GetPlayers() >= self.Cfg.AccountAmt));
 
         if not getgenv().IsRunning then break; end;
-
         if not self.IsFarmer and self.Cfg.DisableRendering then self:DisableRendering(); end;
 
         self.Round = {};
@@ -1189,7 +1078,7 @@ function Util:Init()
         self.Maid.Round = nil;
         if self.Round.GravityOff then S.Workspace.Gravity = 196.2; self.Round.GravityOff = false; end;
     end;
-end; -- uwu
+end;
 
 getgenv().StopFarm = function()
     getgenv().IsRunning = nil;
@@ -1201,7 +1090,6 @@ getgenv().StopFarm = function()
         pcall(function() Util.RenderGui:Destroy(); end);
         Util.RenderGui = nil;
     end;
-    --# print(("[%s] "):format(LocalPlayer.Name) .. "stopped");
 end;
 
 Util:Init();

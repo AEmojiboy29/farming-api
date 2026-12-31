@@ -12,7 +12,7 @@
 //   main share = 2.5 / 7.5 = 33.33%
 //   each alt   = 1 / 7.5   = 13.33%
 
-export const DEFAULT_BIAS = 0.75;
+export const DEFAULT_BIAS = 1;
 
 export function memberWeight(role, bias = DEFAULT_BIAS) {
   return role === "main" ? 1 + bias : 1;
